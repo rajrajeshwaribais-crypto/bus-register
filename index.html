@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>School Bus Register</title>
+<meta name="claude:search" content="A daily register for a school bus in-charge. Mark driver and attendant attendance trip-wise, log kilometres, diesel and maintenance, and view monthly reports. Yellow school-bus header, works on phones.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef0f2;--card:#fff;--ink:#17202b;--mut:#5b6775;--line:#cfd5dc;--bus:#ffc21c;--on:#17202b;--ok:#16794a;--no:#b3261e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#10161e;--card:#1a232e;--ink:#eef2f6;--mut:#9eabb9;--line:#344150;--ok:#1f8f5a;--no:#c8453c}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#10161e;--card:#1a232e;--ink:#eef2f6;--mut:#9eabb9;--line:#344150;--ok:#1f8f5a;--no:#c8453c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif}
+header{background:var(--bus);color:var(--on);padding:14px;border-bottom:8px solid var(--on)}
+header h1{margin:0 0 8px;font-size:26px;font-weight:800}
+.w{max-width:680px;margin:auto}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.row>*{flex:1;min-width:120px}
+label{display:block;font-size:14px;font-weight:600}
+input,select,textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+button{font:inherit;font-weight:600;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+button.main{background:var(--bus);color:#17202b;border-color:var(--bus)}
+nav{display:flex;overflow-x:auto;gap:4px;margin:10px 0}nav button{flex:1;white-space:nowrap}nav button[aria-current=true]{background:var(--ink);color:var(--bg)}
+main{padding:0 12px 30px}section{background:var(--card);border-radius:8px;padding:12px;margin-bottom:10px}
+h2{font-size:18px;margin:0 0 8px}p{margin:6px 0}small{color:var(--mut)}
+.p{display:flex;gap:6px;align-items:center;margin:8px 0}.p span{flex:1}.p button{min-width:52px}
+.p .P{background:var(--ok);color:#fff}.p .A{background:var(--no);color:#fff}
+.log{display:flex;gap:8px;border-top:1px solid var(--line);padding:8px 0;align-items:center}.log span{flex:1;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left}
+#msg{position:fixed;bottom:0;left:0;right:0;background:#17202b;color:#fff;text-align:center;padding:10px 10px calc(10px + env(safe-area-inset-bottom,0px))}
+#msg:empty{display:none}
+</style></head><body>
+<header><div class="w"><h1>School Bus Register</h1>
+<div class="row"><label>Date<input type="date" id="date"></label><label>Bus<select id="bus"></select></label></div></div></header>
+<main class="w"><nav id="nav"></nav><div id="view"></div></main>
+<div id="msg" role="status"></div>
+<script>
+const KEY='busRegister1',$=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let D={buses:[],att:{},km:{},logs:[]},canSave=true,tab='Attendance',busId,armed;
+const valid=o=>o&&Array.isArray(o.buses)&&Array.isArray(o.logs)&&o.att&&o.km;
+try{const r=localStorage.getItem(KEY);if(r){const o=JSON.parse(r);if(valid(o))D=o;else canSave=false}}catch(e){canSave=false}
+function say(t){$('msg').textContent=t;clearTimeout(say.t);say.t=setTimeout(()=>$('msg').textContent='',3500)}
+function save(t='Saved'){if(canSave)try{localStorage.setItem(KEY,JSON.stringify(D));say(t);return}catch(e){}say('NOT saved on this phone. Copy a backup from Setup.')}
+const now=new Date();$('date').value=new Date(now-now.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const bus=()=>D.buses.find(b=>b.id===busId);
+const field=(id,l,type='text',v='')=>`<label>${l}<input id="${id}" type="${type}" ${type==='number'?'min="0" step="any" inputmode="decimal"':''} value="${esc(v)}"></label>`;
+const roles=['Driver','Conductor','Attendant'];
+function logs(list){return list.length?list.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(l=>`<div class="log"><span><b>${esc(l.date)}</b> ${l.t==='diesel'?`${l.l} L, ₹${l.cost}${l.odo?', meter '+l.odo:''}`:`${esc(l.work)}, ₹${l.cost}${l.next?', next due '+esc(l.next):''}`}${l.note?'<br><small>'+esc(l.note)+'</small>':''}</span><button data-del="${l.id}">${armed===l.id?'Tap again':'Delete'}</button></div>`).join(''):'<small>No entries yet.</small>'}
+const views={
+Attendance(b,d){return b.trips.map((t,i)=>`<section><h2>${esc(t)}</h2>${roles.map((r,j)=>{if(j===1)return '';const a=D.att[[d,b.id,i,j]];return `<div class="p"><span><b>${esc(a?a.n:b.staff[j]||r)}</b><br><small>${r}${b.ph?.[j]?` · <a style="color:inherit" href="tel:${esc(b.ph[j])}">${esc(b.ph[j])}</a>`:''}</small></span>${['P','A'].map(s=>`<button class="${a&&a.s===s?s:''}" aria-pressed="${!!a&&a.s===s}" data-att="${i},${j},${s}">${s==='P'?'Present':'Absent'}</button>`).join('')}</div>`}).join('')}</section>`).join('')},
+Kilometres(b,d){const k=D.km[[d,b.id]]||{};const prev=Object.keys(D.km).filter(x=>x.split(',')[1]===b.id&&x.split(',')[0]<d).sort().pop();
+return `<section><h2>Meter reading</h2><div class="row">${field('ks','Start of day','number',k.s??(prev?D.km[prev].e:''))}${field('ke','End of day','number',k.e??'')}<button class="main" data-do="km">Save</button></div><p>${k.e!=null?'Distance run: <b>'+(k.e-k.s).toFixed(1)+' km</b>':'<small>Not saved for this date.</small>'}</p></section>`},
+Diesel(b){return `<section><h2>Add diesel</h2><div class="row">${field('l','Litres','number')}${field('c','Amount (₹)','number')}${field('o','Meter reading','number')}${field('n','Note / pump')}<button class="main" data-do="diesel">Add diesel</button></div></section><section><h2>Diesel history</h2>${logs(D.logs.filter(x=>x.bus===b.id&&x.t==='diesel'))}</section>`},
+Maintenance(b){return `<section><h2>Add work</h2><div class="row"><label>Work<select id="w">${['Service','Engine oil','Tyre','Brake','Battery','Repair','Insurance','PUC','Fitness','Other'].map(x=>`<option>${x}</option>`).join('')}</select></label>${field('c','Cost (₹)','number')}${field('next','Next due date','date')}${field('n','Details')}<button class="main" data-do="work">Add work</button></div></section><section><h2>Maintenance history</h2>${logs(D.logs.filter(x=>x.bus===b.id&&x.t==='work'))}</section>`},
+Report(b,d){const m=d.slice(0,7),ls=D.logs.filter(x=>x.bus===b.id&&x.date.startsWith(m)),c={};
+for(const[k,a]of Object.entries(D.att)){const[dt,id,,j]=k.split(',');if(id===b.id&&dt.startsWith(m)&&j!=='1'){const x=c[a.n+' ('+roles[j]+')']??={P:0,A:0};x[a.s]++}}
+const sum=(t,f)=>ls.filter(x=>x.t===t).reduce((s,x)=>s+(x[f]||0),0);
+const km=Object.entries(D.km).filter(([k])=>k.startsWith(m)&&k.split(',')[1]===b.id).reduce((s,[,v])=>s+v.e-v.s,0);
+const l=sum('diesel','l');
+return `<section id="rep"><h2>${esc(b.no)}, month ${m}</h2><p>Distance: <b>${km.toFixed(1)} km</b></p><p>Diesel: <b>${l.toFixed(1)} L</b>, ₹${sum('diesel','cost')}</p><p>Approx. average: <b>${l?(km/l).toFixed(1)+' km/L':'-'}</b></p><p>Maintenance cost: <b>₹${sum('work','cost')}</b></p><div class="scroll"><table><tr><th>Staff</th><th>Present trips</th><th>Absent trips</th></tr>${Object.entries(c).map(([n,x])=>`<tr><td>${esc(n)}</td><td>${x.P}</td><td>${x.A}</td></tr>`).join('')}</table></div></section><button data-do="copyrep">Copy report (to send on WhatsApp)</button>`},
+Setup(b){const x=b||{staff:[],trips:['Morning pickup','Afternoon drop']};
+return `<section><h2>${b?'Edit this bus':'Add your first bus'}</h2>${field('no','Bus number','text',x.no)}${roles.map((r,i)=>i===1?'':field('s'+i,r+' name','text',x.staff[i])+field('ph'+i,r+' contact number','tel',x.ph?.[i])).join('')}${field('tr','Trips (separate with commas)','text',x.trips.join(', '))}<p class="row"><button class="main" data-do="bus">Save bus</button>${b?'<button data-do="new">Add another bus</button>':''}</p></section>
+<section><h2>Backup</h2><p><small>Data is stored only in this browser. Copy a backup every week and send it to yourself on WhatsApp.</small></p><textarea id="bk" rows="3" aria-label="Backup text" placeholder="To restore, paste backup text here"></textarea><p class="row"><button data-do="backup">Copy backup</button><button data-do="restore">${armed==='restore'?'Tap again to replace all data':'Restore backup'}</button></p></section>`}};
+function draw(){if(!bus())busId=D.buses[0]?.id;if(busId==='new')busId=null;
+$('bus').innerHTML=D.buses.map(b=>`<option value="${esc(b.id)}" ${b.id===busId?'selected':''}>${esc(b.no)}</option>`).join('');
+const b=bus();if(!b)tab='Setup';
+$('nav').innerHTML=Object.keys(views).map(n=>`<button data-tab="${n}" aria-current="${n===tab}">${n}</button>`).join('');
+let warn='';if(!canSave)warn='<section>Saved data could not be read, or this browser blocks storage. New entries will not be saved.</section>';
+if(b){const due={};D.logs.filter(l=>l.bus===b.id&&l.t==='work').sort((a,c)=>a.date.localeCompare(c.date)).forEach(l=>due[l.work]=l.next);
+const soon=new Date(Date.now()+15*864e5).toISOString().slice(0,10);
+for(const[w,n]of Object.entries(due))if(n&&n<=soon)warn+=`<section><b>Due soon or overdue:</b> ${esc(w)} on ${esc(n)}</section>`}
+$('view').innerHTML=warn+views[tab](b,$('date').value)}
+const val=i=>$(i).value.trim(),num=i=>Number(val(i))||0;
+function copy(t){const fail=()=>{const a=document.createElement('textarea');a.value=t;a.rows=6;$('view').prepend(a);a.select();say('Press and hold the selected text to copy')};navigator.clipboard?navigator.clipboard.writeText(t).then(()=>say('Copied'),fail):fail()}
+document.addEventListener('click',e=>{const el=e.target.closest('button');if(!el)return;const x=el.dataset,d=$('date').value,b=bus();
+if(x.tab){tab=x.tab;armed=null;return draw()}
+if(!d)return say('Choose a date first');
+if(x.att){const[i,j,s]=x.att.split(','),k=[d,b.id,i,j];D.att[k]={s,n:D.att[k]?.n||b.staff[j]||roles[j]};save()}
+else if(x.del){if(armed!==x.del){armed=x.del;return draw()}D.logs=D.logs.filter(l=>l.id!==x.del);save('Deleted')}
+else if(x.do==='km'){const s=val('ks'),f=val('ke');if(!s||!f||+f<+s)return say('Enter both readings; end cannot be less than start');D.km[[d,b.id]]={s:+s,e:+f};save()}
+else if(x.do==='diesel'){if(!num('l'))return say('Enter litres');D.logs.push({id:'l'+Date.now(),t:'diesel',bus:b.id,date:d,l:num('l'),cost:num('c'),odo:num('o'),note:val('n')});save()}
+else if(x.do==='work'){D.logs.push({id:'l'+Date.now(),t:'work',bus:b.id,date:d,work:val('w'),cost:num('c'),next:val('next'),note:val('n')});save()}
+else if(x.do==='bus'){if(!val('no'))return say('Enter the bus number');const o={id:b?b.id:'b'+Date.now(),no:val('no'),staff:[0,1,2].map(i=>i===1?'':val('s'+i)),ph:[0,1,2].map(i=>i===1?'':val('ph'+i)),trips:val('tr').split(',').map(s=>s.trim()).filter(Boolean)};if(!o.trips.length)o.trips=['Trip 1'];b?Object.assign(b,o):D.buses.push(o);busId=o.id;save('Bus saved')}
+else if(x.do==='new'){busId='new';const all=D.buses;D.buses=[];draw();D.buses=all;busId='new';return}
+else if(x.do==='copyrep')return copy($('rep').innerText);
+else if(x.do==='backup')return copy(JSON.stringify(D));
+else if(x.do==='restore'){let o;try{o=JSON.parse(val('bk'))}catch(_){}if(!valid(o))return say('Paste a complete backup first');if(armed!=='restore'){armed='restore';el.textContent='Tap again to replace all data';return}D=o;canSave=true;save('Restored')}
+armed=null;draw()});
+$('date').onchange=draw;$('bus').onchange=e=>{busId=e.target.value;draw()};
+draw();
+</script></body></html>
