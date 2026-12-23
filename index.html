@@ -2,6 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>School Bus Register</title>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#ffc21c"><link rel="apple-touch-icon" href="icon-192.png">
 <meta name="claude:search" content="A daily register for a school bus in-charge. Mark driver and attendant attendance trip-wise, log kilometres, diesel and maintenance, and view monthly reports. Yellow school-bus header, works on phones.">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -85,4 +86,5 @@ else if(x.do==='restore'){let o;try{o=JSON.parse(val('bk'))}catch(_){}if(!valid(
 armed=null;draw()});
 $('date').onchange=draw;$('bus').onchange=e=>{busId=e.target.value;draw()};
 draw();
-</script></body></html>
+</script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
+</body></html>
